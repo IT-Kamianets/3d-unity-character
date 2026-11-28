@@ -12,6 +12,8 @@ namespace ITKamianets.Engine.Character
     /// Reads the motor's state, not its events, so characters shown by the network animate too.
     /// The model's clips should not move the character themselves (no root motion): the motor does.
     /// </summary>
+    // Runs after the motor has moved this frame and before the Animator evaluates, so it never shows last frame's speed.
+    [DefaultExecutionOrder(100)]
     [RequireComponent(typeof(CharacterMotor))]
     public class CharacterAnimator : MonoBehaviour
     {

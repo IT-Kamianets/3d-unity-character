@@ -5,6 +5,14 @@ All notable changes to this package will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+Fixes from the November 2026 code review:
+
+- Speed on slopes no longer depends on the frame rate.
+- `Resimulate` steps the motor without raising events, for replaying commands.
+- `CharacterAnimator` runs after the motor each frame.
+
 ## [Unreleased]
 
 ### Fixed

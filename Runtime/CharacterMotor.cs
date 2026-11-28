@@ -76,6 +76,10 @@ namespace ITKamianets.Engine.Character
         private CharacterController _controller;
         private CharacterCommand _command;
         private float _verticalSpeed;
+        // The horizontal speed the character is moving with, before it follows the ground's tilt. Kept apart from
+        // Velocity so walking on a slope does not lose speed every step (which made slope speed depend on the frame rate).
+        private Vector3 _planarVelocity;
+        private bool _silent;
         private float _time;
         private float _lastGroundedTime = float.NegativeInfinity;
         private float _jumpRequestedTime = float.NegativeInfinity;
@@ -135,6 +139,25 @@ namespace ITKamianets.Engine.Character
             return command;
         }
 
+        /// <summary>
+        /// Advances the character by one step without raising <see cref="Jumped"/>, <see cref="Landed"/>,
+        /// <see cref="LeftGround"/> or <see cref="CrouchChanged"/>. For replaying commands that already happened
+        /// (network reconciliation), so sounds and effects do not play twice.
+        /// </summary>
+        public void Resimulate(in CharacterCommand command, float deltaTime)
+        {
+            var wasSilent = _silent;
+            _silent = true;
+            try
+            {
+                Simulate(command, deltaTime);
+            }
+            finally
+            {
+                _silent = wasSilent;
+            }
+        }
+
         /// <summary>Advances the character by one step.</summary>
         public void Simulate(in CharacterCommand command, float deltaTime)
         {
@@ -177,8 +200,10 @@ namespace ITKamianets.Engine.Character
             }
 
             // Real movement, not the wanted one: speed is lost against walls instead of building up.
-            var moved = (transform.position - before) / deltaTime;
+            var actual = transform.position - before;
+            var moved = actual / deltaTime;
             Velocity = new Vector3(moved.x, _verticalSpeed, moved.z);
+            _planarVelocity = KeepPlanarVelocity(horizontal, new Vector3(displacement.x, 0f, displacement.z), new Vector3(actual.x, 0f, actual.z));
 
             var wasGrounded = IsGrounded;
             var impactSpeed = -_verticalSpeed;
@@ -187,11 +212,11 @@ namespace ITKamianets.Engine.Character
             if (!wasGrounded && IsGrounded)
             {
                 _verticalSpeed = -GroundStickSpeed;
-                Landed?.Invoke(Mathf.Max(0f, impactSpeed));
+                if (!_silent) Landed?.Invoke(Mathf.Max(0f, impactSpeed));
             }
             else if (wasGrounded && !IsGrounded)
             {
-                LeftGround?.Invoke();
+                if (!_silent) LeftGround?.Invoke();
             }
 
             var targetEye = IsCrouching ? settings.CrouchingEyeHeight : settings.StandingEyeHeight;
@@ -207,6 +232,7 @@ namespace ITKamianets.Engine.Character
 
             Yaw = yaw;
             Velocity = Vector3.zero;
+            _planarVelocity = Vector3.zero;
             _verticalSpeed = 0f;
             _jumpRequestedTime = float.NegativeInfinity;
             UpdateGround();
@@ -235,6 +261,7 @@ namespace ITKamianets.Engine.Character
 
             Yaw = state.Yaw;
             Velocity = state.Velocity;
+            _planarVelocity = new Vector3(state.Velocity.x, 0f, state.Velocity.z);
             _verticalSpeed = state.Velocity.y;
             IsCrouching = state.IsCrouching;
             ApplyBody(IsCrouching ? settings.CrouchingHeight : settings.StandingHeight);
@@ -266,8 +293,23 @@ namespace ITKamianets.Engine.Character
                 rate = wish.sqrMagnitude > 0.0001f ? settings.Acceleration : settings.Deceleration;
             }
 
-            var current = new Vector3(Velocity.x, 0f, Velocity.z);
-            return Vector3.MoveTowards(current, target, rate * deltaTime);
+            return Vector3.MoveTowards(_planarVelocity, target, rate * deltaTime);
+        }
+
+        /// <summary>
+        /// The planar speed to carry into the next step. Following the ground's tilt shortens the horizontal move on a
+        /// slope on purpose, so that loss is not speed lost; only what walls and obstacles took away is.
+        /// </summary>
+        public static Vector3 KeepPlanarVelocity(Vector3 wanted, Vector3 expectedMove, Vector3 actualMove)
+        {
+            var expected = expectedMove.sqrMagnitude;
+            if (expected < 1e-12f)
+            {
+                return wanted;
+            }
+
+            var kept = Mathf.Clamp01(Vector3.Dot(actualMove, expectedMove) / expected);
+            return wanted * kept;
         }
 
         private void MoveVertically(in CharacterCommand command, float deltaTime)
@@ -286,7 +328,7 @@ namespace ITKamianets.Engine.Character
                 _jumpRequestedTime = float.NegativeInfinity;
                 _lastGroundedTime = float.NegativeInfinity;
                 IsGrounded = false;
-                Jumped?.Invoke();
+                if (!_silent) Jumped?.Invoke();
                 return;
             }
 
@@ -372,7 +414,7 @@ namespace ITKamianets.Engine.Character
 
             IsCrouching = wantsCrouch;
             ApplyBody(IsCrouching ? settings.CrouchingHeight : settings.StandingHeight);
-            CrouchChanged?.Invoke(IsCrouching);
+            if (!_silent) CrouchChanged?.Invoke(IsCrouching);
         }
 
         private bool HasRoomToStand()
