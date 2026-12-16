@@ -4,6 +4,28 @@
 
 It covers walking, running, jumping, crouching, and ground handling, and works under any camera style.
 
+### Install
+
+In Unity open Window > Package Manager > + > Add package from git URL and enter the URL with the version tag:
+
+```text
+https://github.com/IT-Kamianets/3d-unity-character.git#v<version>
+```
+
+or add it to `Packages/manifest.json` of the game (pin a tag, never a branch):
+
+```json
+{
+  "dependencies": {
+    "com.itkamianets.3d-unity-character": "https://github.com/IT-Kamianets/3d-unity-character.git#v0.2.0"
+  }
+}
+```
+
+The versions are the tags `v0.2.0`, `v0.3.0` and so on, listed on the [releases page](https://github.com/IT-Kamianets/3d-unity-character/releases) with their changelog. Unity needs 6000.6 or newer.
+
+The packages it depends on are listed in `package.json`; add them to the game's `Packages/manifest.json` the same way.
+
 ### Logic
 
 The character does not read input and does not own a camera. Each step it is given a **movement command**: a world-space move direction, a facing (yaw), and sprint, jump and crouch flags. Whatever controls it builds that command:
